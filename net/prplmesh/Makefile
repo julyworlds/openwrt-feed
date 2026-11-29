@@ -16,9 +16,9 @@ PKG_RELEASE:=2
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=https://github.com/julyworlds/prplMesh.git
-PKG_MIRROR_HASH:=b1beed544e08accfac2a28727bdebcc47b32a03834e428f84039445b09af621c
-PKG_SOURCE_DATE:=2026-11-28
-PKG_SOURCE_VERSION:=8b5a89137d3c6f4a0ce75e1879ef98456f8e9f48
+PKG_MIRROR_HASH:=80e99a88cabade7301913a13283a2db0a2b5b5858231511246d738611cef7b01
+PKG_SOURCE_DATE:=2026-11-29
+PKG_SOURCE_VERSION:=5d49147a6fdb93a31bb08613a2572baf47b7f2fd
 # The commit is part of the archive name so a new fork commit never reuses a
 # cached tarball of an older one.
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION)-$(PKG_SOURCE_VERSION).tar.zst
