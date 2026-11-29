@@ -1,0 +1,6 @@
+# local source override of a package (see net/prplmesh/Makefile)
+git-src
+# host builds of the tests
+net/unblock/src/*.o
+net/unblock/src/unblockd
+net/unblock/src/tests/test_unblock

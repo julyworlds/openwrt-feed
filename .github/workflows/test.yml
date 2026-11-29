@@ -1,0 +1,21 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: unblockd
+        run: make -C net/unblock/src test CFLAGS="-O1 -g -fsanitize=address,undefined"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: LuCI views
+        run: for t in luci-app-*/tests/*.test.js; do node --test "$t" || exit 1; done
