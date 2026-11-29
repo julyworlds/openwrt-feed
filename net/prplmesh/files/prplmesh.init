@@ -115,7 +115,17 @@ start_service() {
 		# reloads, so wait for them under procd supervision instead of
 		# failing the whole start on a transient race.
 		# shellcheck disable=SC2016
+		#
+		# The fronthaul processes open wpa_ctrl client sockets in /tmp and,
+		# when stopped, leave them behind: remove those whose process is
+		# gone before starting new ones.
 		register_process agent /bin/sh -c '
+			for sock in /tmp/wpa_ctrl_*; do
+				[ -e "$sock" ] || continue
+				pid=${sock#/tmp/wpa_ctrl_}
+				pid=${pid%%-*}
+				[ -d "/proc/$pid" ] || rm -f "$sock"
+			done
 			while :; do
 				ok=1
 				IFS=","
