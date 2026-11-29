@@ -5,7 +5,7 @@
 # commits. Changes to prplMesh go to the fork, never as patches here.
 #
 # Local development: point the package at a checkout of the fork with
-#   ln -s /path/to/prplMesh/.git custom-feed/net/prplmesh/git-src
+#   ln -s /path/to/prplMesh/.git net/prplmesh/git-src (inside this feed)
 # and enable "Enable package source tree override" (CONFIG_SRC_TREE_OVERRIDE).
 
 include $(TOPDIR)/rules.mk
@@ -34,7 +34,7 @@ CMAKE_BINARY_SUBDIR:=build-openwrt-stock
 
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk
-include ../../lang/python/python3-host.mk
+include $(TOPDIR)/feeds/packages/lang/python/python3-host.mk
 
 define Package/prplmesh
   SECTION:=net
