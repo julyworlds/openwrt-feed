@@ -54,19 +54,47 @@ config detector 'cloudflare'
 	list range '104.16.0.0/13'
 	list range '2606:4700::/32'
 CONF
-ORIGINAL=$(cat "$UNBLOCK_CONFDIR/unblock")
 
-# export prints the configuration as it is
-check "export prints the configuration" [ "$(profile export)" = "$ORIGINAL" ]
-
-# importing what was exported changes nothing
+# export: the case, without what belongs to this router
 profile export > "$WORK/exported"
+check "export succeeds" [ -s "$WORK/exported" ]
+check "export has no exit interface" sh -c '! grep -q "option interface" "$0"' "$WORK/exported"
+check "export has no enabled switch" sh -c '! grep -q "option enabled" "$0"' "$WORK/exported"
+check "export keeps the exit section" grep -q "config exit 'vpn'" "$WORK/exported"
+check "export keeps lists" grep -q "list range '2606:4700::/32'" "$WORK/exported"
+check "export keeps options" grep -q "option url 'https://example.org/list.json'" "$WORK/exported"
+
+# importing what was exported changes nothing, the local options included
 check "import of an export succeeds" profile import "$WORK/exported" >/dev/null
-check "import of an export keeps the values" [ "$(get cloudflare range)" = "104.16.0.0/13 2606:4700::/32" ]
-check "import of an export keeps the exit" [ "$(get vpn interface)" = "vpnNoInternet" ]
+check "import keeps the values" [ "$(get cloudflare range)" = "104.16.0.0/13 2606:4700::/32" ]
+check "import keeps this router's exit interface" [ "$(get vpn interface)" = "vpnNoInternet" ]
+check "import keeps the enabled switch" [ "$(get globals enabled)" = "1" ]
 FIRST=$(profile export)
 profile import "$WORK/exported" >/dev/null
 check "importing twice gives the same configuration" [ "$(profile export)" = "$FIRST" ]
+
+# into another router: the exit comes without interface, to be chosen there
+SAVED_CONF="$UNBLOCK_CONFDIR"
+export UNBLOCK_CONFDIR="$WORK/other-router"
+mkdir -p "$UNBLOCK_CONFDIR"
+: > "$UNBLOCK_CONFDIR/unblock"
+check "import into an empty router" profile import "$WORK/exported" >/dev/null
+check "new exit without interface" [ "$(get vpn interface)" = "<none>" ]
+check "not enabled by the import" [ "$(get globals enabled)" = "<none>" ]
+check "sources imported" [ "$(get hayahora url)" = "https://example.org/list.json" ]
+# a profile may still set an interface on purpose
+printf "config exit 'vpn'\n\toption interface 'wg0'\n" > "$WORK/with-interface"
+profile import "$WORK/with-interface" >/dev/null
+check "interface set when the file has it" [ "$(get vpn interface)" = "wg0" ]
+export UNBLOCK_CONFDIR="$SAVED_CONF"
+
+# values with quotes survive the export
+printf "config check 'q'\n\toption sni \"it's.invalid\"\n" > "$WORK/quote"
+profile import "$WORK/quote" >/dev/null
+profile export > "$WORK/quote-exported"
+cp "$UNBLOCK_CONFDIR/unblock" "$WORK/before-quote"
+profile import "$WORK/quote-exported" >/dev/null
+check "quotes survive export and import" [ "$(get q sni)" = "it's.invalid" ]
 
 # a profile adds its sections and replaces those with the same name, whole
 cat > "$WORK/profile" <<'CONF'
@@ -86,6 +114,7 @@ check "same-named section replaced: option it lacks removed" [ "$(get hayahora c
 check "new section added with its list" [ "$(get fixed address)" = "203.0.113.7 203.0.113.0/30" ]
 check "other sections kept" [ "$(get cloudflare range)" = "104.16.0.0/13 2606:4700::/32" ]
 check "globals kept" [ "$(get globals enabled)" = "1" ]
+check "exit interface kept" [ "$(get vpn interface)" = "vpnNoInternet" ]
 
 # what isn't an unblock profile is refused and changes nothing
 BEFORE=$(profile export)

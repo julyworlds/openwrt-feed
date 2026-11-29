@@ -281,8 +281,8 @@ return view.extend({
 			E('h3', {}, _('Profile')),
 			E('div', { 'class': 'cbi-section-descr' }, help(
 				_('A profile is a file with exits, lists, detectors and checks, in the format of /etc/config/unblock: to keep the configuration of a case, move it to another router or share it.'), [
-					_('Export downloads the current configuration (saved changes only).'),
-					_('Import adds the sections of a file: each one replaces the section of the same name, the others are kept. Files with other kinds of sections are refused.')
+					_('Export downloads the configuration of the case (saved changes only), without what belongs to this router: the interface of each exit and the enabled switch.'),
+					_('Import adds the sections of a file: each one replaces the section of the same name, the others are kept, and so do the interfaces of the exits and the enabled switch of this router. After importing into another router, choose the interface of each exit and enable the service. Files with other kinds of sections are refused.')
 				])),
 			E('div', { 'class': 'cbi-section-node' }, [
 				E('div', { 'class': 'cbi-value' }, [

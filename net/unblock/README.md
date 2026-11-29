@@ -75,6 +75,8 @@ to the ClientHello, window scale and MSS) to write detectors and checks;
 `unblockd extract json <items> <ip> [<condition> <value>] < file` shows what a
 source would load.
 
-Profiles: `/usr/libexec/unblock/profile export` prints the configuration and
-`/usr/libexec/unblock/profile import <file>` adds one (each section replaces
-the section of the same name); the settings page has both.
+Profiles: `/usr/libexec/unblock/profile export` prints the configuration of
+the case and `/usr/libexec/unblock/profile import <file>` adds one (each
+section replaces the section of the same name); the settings page has both.
+What belongs to each router stays out of a profile and is kept on import: the
+interface of each exit and the enabled switch.
