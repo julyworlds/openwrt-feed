@@ -112,6 +112,11 @@ return view.extend({
 		o.datatype = 'range(0,100)';
 		o.placeholder = '10';
 
+		o = s.taboption('steering', form.Value, 'roaming_threshold_above_link_percent', _('Roaming threshold above the mesh link (%)'),
+			_('A client is evaluated when its access point hears it worse than this: the signal at which the access point hears the nearest other one, plus this percentage of it (3% of -50 dBm gives -48 dBm). A client next to the other access point hears about that signal, so a little above it evaluates it there. Negative values put the threshold below the link, for later moves.'));
+		o.datatype = 'range(-50,50)';
+		o.placeholder = '3';
+
 		o = s.taboption('steering', form.Flag, 'legacy_client_steering', _('Move clients without 802.11v by disconnecting them'),
 			_('Clients that support 802.11v are asked to move and never disconnected. Those known not to support it are left alone; enable this to block them on their access point and disconnect them instead, so they reconnect to the better one (a short interruption).'));
 		o.default = '0';
