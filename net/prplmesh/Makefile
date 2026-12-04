@@ -55,6 +55,22 @@ define Package/prplmesh/conffiles
 /etc/config/prplmesh
 endef
 
+# The same build without the controller, for extenders: the controller runs
+# on the main router, and its daemon, beerocks_cli and libbml take about a
+# quarter of the package.
+define Package/prplmesh-agent
+  $(Package/prplmesh)
+  TITLE:=prplMesh EasyMesh agent (extender, no controller)
+  CONFLICTS:=prplmesh
+endef
+
+define Package/prplmesh-agent/description
+  The EasyMesh agent of prplMesh, without the controller, for extenders
+  that join the mesh of a main router. Starts as Multi-AP-Agent.
+endef
+
+Package/prplmesh-agent/conffiles = $(Package/prplmesh/conffiles)
+
 CMAKE_OPTIONS += \
 	-DTARGET_PLATFORM=openwrt \
 	-DTARGET_PLATFORM_TYPE=stock \
@@ -88,4 +104,15 @@ define Package/prplmesh/install
 	$(INSTALL_CONF) ./files/prplmesh.config $(1)/etc/config/prplmesh
 endef
 
+define Package/prplmesh-agent/install
+	$(call Package/prplmesh/install,$(1))
+	rm -f $(1)/usr/libexec/prplmesh/bin/beerocks_controller \
+		$(1)/usr/libexec/prplmesh/bin/beerocks_cli \
+		$(1)/usr/lib/libbml.so* \
+		$(1)/usr/share/prplmesh/config/beerocks_controller.conf
+	$(SED) "s/^\(\toption management_mode \).*/\1'Multi-AP-Agent'/" \
+		$(1)/etc/config/prplmesh
+endef
+
 $(eval $(call BuildPackage,prplmesh))
+$(eval $(call BuildPackage,prplmesh-agent))
