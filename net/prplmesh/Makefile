@@ -12,13 +12,13 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=prplmesh
 PKG_VERSION:=6.2.0
-PKG_RELEASE:=2
+PKG_RELEASE:=3
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=https://github.com/julyworlds/prplMesh.git
-PKG_MIRROR_HASH:=4f0c3bf295a39757125b32c60f1e22a8d6cc12eb4dcdbc334ee8c3308d119694
-PKG_SOURCE_DATE:=2026-11-30
-PKG_SOURCE_VERSION:=a8e7772eee98e930c333f1748e455314db471fe1
+PKG_MIRROR_HASH:=4a88de8ea177b6ca2e3b5dab5d2b1bfce5e42f7431ed4a185b0e31c59c07508e
+PKG_SOURCE_DATE:=2026-12-05
+PKG_SOURCE_VERSION:=13f8ee8e0a5cd6c3817c4536ac9db7e6cbbe8268
 # The commit is part of the archive name so a new fork commit never reuses a
 # cached tarball of an older one.
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION)-$(PKG_SOURCE_VERSION).tar.zst
@@ -36,12 +36,19 @@ include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk
 include $(TOPDIR)/feeds/packages/lang/python/python3-host.mk
 
-define Package/prplmesh
+define Package/prplmesh/default
   SECTION:=net
   CATEGORY:=Network
-  TITLE:=prplMesh EasyMesh controller and agent
   URL:=https://github.com/julyworlds/prplMesh
-  DEPENDS:=+libstdcpp +libpthread +librt +libjson-c +libmbedtls +libnl-core +libnl-genl +libnl-route +libuci +libubus +libubox +getopt
+  DEPENDS:=+libpthread +librt +libjson-c +libmbedtls +libnl-core +libnl-genl +libnl-route +libuci +libubus +libubox +getopt
+endef
+
+define Package/prplmesh
+  $(Package/prplmesh/default)
+  TITLE:=prplMesh EasyMesh controller and agent
+  DEPENDS+=+libstdcpp
+  VARIANT:=full
+  DEFAULT_VARIANT:=1
 endef
 
 define Package/prplmesh/description
@@ -55,12 +62,16 @@ define Package/prplmesh/conffiles
 /etc/config/prplmesh
 endef
 
-# The same build without the controller, for extenders: the controller runs
-# on the main router, and its daemon, beerocks_cli and libbml take about a
-# quarter of the package.
+# A build of its own for extenders with little flash: no controller (it runs
+# on the main router), static libraries and the agent programs as one binary
+# (PRPLMESH_MULTICALL of our fork), with the part of libstdc++ it uses linked
+# in: about 600k less on flash than the same programs with shared libraries
+# and libstdcpp.
 define Package/prplmesh-agent
-  $(Package/prplmesh)
+  $(Package/prplmesh/default)
   TITLE:=prplMesh EasyMesh agent (extender, no controller)
+  DEPENDS+=+libgcc
+  VARIANT:=agent
   CONFLICTS:=prplmesh
 endef
 
@@ -81,7 +92,6 @@ CMAKE_OPTIONS += \
 	-DPRPLMESH_STOCK_OPENWRT_UCI=ON \
 	-DPRPLMESH_OPTIMIZE_SIZE=ON \
 	-DBUILD_AGENT=ON \
-	-DBUILD_CONTROLLER=ON \
 	-DBUILD_TESTS=OFF \
 	-DPRPLMESH_VERSION=$(PKG_VERSION) \
 	-DPRPLMESH_REVISION=openwrt-r$(PKG_RELEASE) \
@@ -91,25 +101,40 @@ CMAKE_OPTIONS += \
 	-DPLATFORM_INCLUDE_DIR=$(STAGING_DIR)/usr/include \
 	-DPython3_EXECUTABLE=$(HOST_PYTHON3_BIN)
 
-define Package/prplmesh/install
-	$(INSTALL_DIR) $(1)/usr/libexec/prplmesh/bin $(1)/usr/libexec/prplmesh/scripts $(1)/usr/share/prplmesh/config $(1)/usr/lib $(1)/etc/init.d $(1)/etc/config
-	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/libexec/prplmesh/bin/* $(1)/usr/libexec/prplmesh/bin/
+ifeq ($(BUILD_VARIANT),agent)
+  CMAKE_OPTIONS += \
+	-DBUILD_CONTROLLER=OFF \
+	-DBUILD_SHARED_LIBS=OFF \
+	-DPRPLMESH_MULTICALL=ON
+  TARGET_LDFLAGS += -static-libstdc++
+else
+  CMAKE_OPTIONS += -DBUILD_CONTROLLER=ON
+endif
+
+define Package/prplmesh/install/common
+	$(INSTALL_DIR) $(1)/usr/libexec/prplmesh/bin $(1)/usr/libexec/prplmesh/scripts $(1)/usr/share/prplmesh/config $(1)/etc/init.d $(1)/etc/config
 	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/libexec/prplmesh/scripts/prplmesh_utils.sh $(1)/usr/libexec/prplmesh/scripts/
 	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/libexec/prplmesh/share/* $(1)/usr/share/prplmesh/
 	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/libexec/prplmesh/config/* $(1)/usr/share/prplmesh/config/
 	$(LN) ../../share/prplmesh $(1)/usr/libexec/prplmesh/share
 	$(LN) ../../share/prplmesh/config $(1)/usr/libexec/prplmesh/config
-	$(CP) $(PKG_INSTALL_DIR)/usr/libexec/prplmesh/lib/*.so* $(1)/usr/lib/
 	$(INSTALL_BIN) ./files/prplmesh.init $(1)/etc/init.d/prplmesh
 	$(INSTALL_CONF) ./files/prplmesh.config $(1)/etc/config/prplmesh
 endef
 
+define Package/prplmesh/install
+	$(call Package/prplmesh/install/common,$(1))
+	$(INSTALL_DIR) $(1)/usr/lib
+	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/libexec/prplmesh/bin/* $(1)/usr/libexec/prplmesh/bin/
+	$(CP) $(PKG_INSTALL_DIR)/usr/libexec/prplmesh/lib/*.so* $(1)/usr/lib/
+endef
+
+# bin/ holds the binary "prplmesh" and the programs as symlinks to it: copied
+# as they are (INSTALL_BIN would make each symlink a copy of the binary)
 define Package/prplmesh-agent/install
-	$(call Package/prplmesh/install,$(1))
-	rm -f $(1)/usr/libexec/prplmesh/bin/beerocks_controller \
-		$(1)/usr/libexec/prplmesh/bin/beerocks_cli \
-		$(1)/usr/lib/libbml.so* \
-		$(1)/usr/share/prplmesh/config/beerocks_controller.conf
+	$(call Package/prplmesh/install/common,$(1))
+	$(CP) $(PKG_INSTALL_DIR)/usr/libexec/prplmesh/bin/* $(1)/usr/libexec/prplmesh/bin/
+	rm -f $(1)/usr/share/prplmesh/config/beerocks_controller.conf
 	$(SED) "s/^\(\toption management_mode \).*/\1'Multi-AP-Agent'/" \
 		$(1)/etc/config/prplmesh
 endef
