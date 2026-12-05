@@ -108,17 +108,18 @@ const configuredRouter = {
 	wireless: Object.assign({}, radios, {
 		ap5: { '.type': 'wifi-iface', device: 'radio1', mode: 'ap', network: 'lan', ssid: 'Home-5G', encryption: 'sae-mixed', key: 'k5',
 			ieee80211k: '1', bss_transition: '1', multi_ap: '2', wps_pushbutton: '1',
-			hostapd_bss_options: ['multi_ap_profile=2', 'notify_mgmt_frames=1'], multi_ap_backhaul_ssid: 'Home-BH', multi_ap_backhaul_key: 'kbh' },
+			hostapd_bss_options: ['multi_ap_profile=2', 'notify_mgmt_frames=1'], multi_ap_backhaul_ssid: 'Home-BH', multi_ap_backhaul_key: 'kbh',
+			ifname: 'pm-radio1-ap' },
 		ap2: { '.type': 'wifi-iface', device: 'radio0', mode: 'ap', network: 'lan', ssid: 'Home', encryption: 'sae-mixed', key: 'k2',
-			ieee80211k: '1', bss_transition: '1', hostapd_bss_options: ['notify_mgmt_frames=1'] },
+			ieee80211k: '1', bss_transition: '1', hostapd_bss_options: ['notify_mgmt_frames=1'], ifname: 'pm-radio0-ap' },
 		guest: { '.type': 'wifi-iface', device: 'radio0', mode: 'ap', network: 'guest', ssid: 'Guest', encryption: 'psk2', key: 'kg' },
 		mesh_bh: { '.type': 'wifi-iface', device: 'radio1', mode: 'ap', network: 'lan', ssid: 'Home-BH', encryption: 'psk2+ccmp', key: 'kbh',
 			hidden: '1', multi_ap: '1', wds: '1', hostapd_bss_options: ['notify_mgmt_frames=1'] }
 	}),
 	prplmesh: {
-		config: { '.type': 'prplmesh', enabled: '1', management_mode: 'Multi-AP-Controller-and-Agent', mandatory_interfaces: 'phy0-ap0,phy1-ap0', use_explicit_bss_profiles: '1' },
-		radio0: { '.type': 'wifi-device', hostap_iface: 'phy0-ap0', wireless_section: 'ap2', wireless_device: 'radio0', hostap_iface_steer_vaps: 'phy0-ap0' },
-		radio1: { '.type': 'wifi-device', hostap_iface: 'phy1-ap0', wireless_section: 'ap5', wireless_device: 'radio1', hostap_iface_steer_vaps: 'phy1-ap0' },
+		config: { '.type': 'prplmesh', enabled: '1', management_mode: 'Multi-AP-Controller-and-Agent', mandatory_interfaces: 'pm-radio0-ap,pm-radio1-ap', use_explicit_bss_profiles: '1' },
+		radio0: { '.type': 'wifi-device', hostap_iface: 'pm-radio0-ap', wireless_section: 'ap2', wireless_device: 'radio0', hostap_iface_steer_vaps: 'pm-radio0-ap' },
+		radio1: { '.type': 'wifi-device', hostap_iface: 'pm-radio1-ap', wireless_section: 'ap5', wireless_device: 'radio1', hostap_iface_steer_vaps: 'pm-radio1-ap' },
 		fh5: { '.type': 'bss_profile', ssid: 'Home-5G', encryption: 'sae-mixed', key: 'k5', bands: '5g', fronthaul: '1', backhaul: '0' },
 		fh2: { '.type': 'bss_profile', ssid: 'Home', encryption: 'sae-mixed', key: 'k2', bands: '2g', fronthaul: '1', backhaul: '0' },
 		bh5: { '.type': 'bss_profile', ssid: 'Home-BH', encryption: 'psk2', key: 'kbh', bands: '5g', fronthaul: '0', backhaul: '1' }
@@ -126,7 +127,8 @@ const configuredRouter = {
 	dhcp: { lan: { '.type': 'dhcp', interface: 'lan' } },
 	network: { lan: { '.type': 'interface', proto: 'static', ipaddr: '192.168.2.1' } }
 };
-const routerIfnames = { ap2: 'phy0-ap0', guest: 'phy0-ap1', ap5: 'phy1-ap0', mesh_bh: 'phy1-ap1' };
+/* OpenWrt numbers only the interfaces without a name of their own */
+const routerIfnames = { ap2: 'pm-radio0-ap', guest: 'phy0-ap0', ap5: 'pm-radio1-ap', mesh_bh: 'phy1-ap0' };
 
 /* A main router fresh out of the box, networks set by hand, no EasyMesh. */
 const freshRouter = {
@@ -171,7 +173,7 @@ test('router: what made EasyMesh fail is reported, with fixes', () => {
 	delete cfg.wireless.ap2.ieee80211k;
 	delete cfg.wireless.ap5.bss_transition;
 	cfg.wireless.mesh_bh.wds = '0';
-	cfg.prplmesh.config.mandatory_interfaces = 'wlan0,phy1-ap0';
+	cfg.prplmesh.config.mandatory_interfaces = 'wlan0,pm-radio1-ap';
 	const uci = makeUci(cfg);
 	const { view, wirelessIfaces } = loadView(uci);
 	const checks = view.checks(state(uci, wirelessIfaces, { ifnames: routerIfnames }));
@@ -237,14 +239,17 @@ test('fresh router: the setup creates the backhaul and configures everything', (
 	}
 	assert.strictEqual(w.ap2.multi_ap, undefined, 'only the backhaul band onboards');
 	assert.strictEqual(p.config.enabled, '1');
-	assert.strictEqual(p.config.mandatory_interfaces, 'phy0-ap0,phy1-ap0');
+	assert.strictEqual(p.config.mandatory_interfaces, 'pm-radio0-ap,pm-radio1-ap');
 	assert.deepStrictEqual(Object.keys(p).filter(k => p[k]['.type'] == 'bss_profile').sort(), ['bh5', 'fh2', 'fh5']);
 	assert.strictEqual(p.bh5.key, w.mesh_bh_5g.key);
-	assert.strictEqual(p.radio1.hostap_iface, 'phy1-ap0');
+	assert.strictEqual(w.ap5.ifname, 'pm-radio1-ap');
+	assert.strictEqual(w.ap2.ifname, 'pm-radio0-ap');
+	assert.strictEqual(p.radio1.hostap_iface, 'pm-radio1-ap');
+	assert.strictEqual(p.radio1.hostap_iface_steer_vaps, 'pm-radio1-ap');
 
-	/* once applied, netifd creates the backhaul interface */
-	ifnames.mesh_bh_5g = 'phy1-ap1';
-	assert.deepStrictEqual(levels(view.checks(state(uci, wirelessIfaces, { ifnames }))), []);
+	/* once applied, netifd renames the mesh networks and creates the backhaul */
+	const applied = { ap2: 'pm-radio0-ap', ap5: 'pm-radio1-ap', mesh_bh_5g: 'phy1-ap0' };
+	assert.deepStrictEqual(levels(view.checks(state(uci, wirelessIfaces, { ifnames: applied }))), []);
 });
 
 test('router: networks left out of the mesh are not touched', () => {
@@ -253,6 +258,31 @@ test('router: networks left out of the mesh are not touched', () => {
 	const guest = JSON.stringify(uci.conf.wireless.guest);
 	view.prepare(state(uci, wirelessIfaces, { ifnames: routerIfnames }), ['ap5', 'ap2'], '5g', '');
 	assert.strictEqual(JSON.stringify(uci.conf.wireless.guest), guest);
+});
+
+test('router set up with the phy names: the setup moves it to the names extenders use', () => {
+	const cfg = JSON.parse(JSON.stringify(configuredRouter));
+	delete cfg.wireless.ap2.ifname;
+	delete cfg.wireless.ap5.ifname;
+	Object.assign(cfg.prplmesh.config, { mandatory_interfaces: 'phy0-ap0,phy1-ap0' });
+	Object.assign(cfg.prplmesh.radio0, { hostap_iface: 'phy0-ap0', hostap_iface_steer_vaps: 'phy0-ap0' });
+	Object.assign(cfg.prplmesh.radio1, { hostap_iface: 'phy1-ap0', hostap_iface_steer_vaps: 'phy1-ap0' });
+	const uci = makeUci(cfg);
+	const { view, wirelessIfaces } = loadView(uci);
+	const ifnames = { ap2: 'phy0-ap0', guest: 'phy0-ap1', ap5: 'phy1-ap0', mesh_bh: 'phy1-ap1' };
+	view.prepare(state(uci, wirelessIfaces, { ifnames }), ['ap5', 'ap2'], '5g', '');
+	assert.deepStrictEqual(uci.conf, configuredRouter);
+});
+
+test('router: other mesh networks of a radio stay on the steering list', () => {
+	const cfg = JSON.parse(JSON.stringify(configuredRouter));
+	cfg.wireless.ap2b = { '.type': 'wifi-iface', device: 'radio0', mode: 'ap', network: 'lan', ssid: 'Home-IoT', encryption: 'psk2', key: 'ki' };
+	const uci = makeUci(cfg);
+	const { view, wirelessIfaces } = loadView(uci);
+	const ifnames = Object.assign({ ap2b: 'phy0-ap1' }, routerIfnames);
+	view.prepare(state(uci, wirelessIfaces, { ifnames }), ['ap5', 'ap2', 'ap2b'], '5g', '');
+	assert.strictEqual(uci.conf.prplmesh.radio0.hostap_iface_steer_vaps, 'pm-radio0-ap,phy0-ap1');
+	assert.strictEqual(uci.conf.wireless.ap2b.ifname, undefined);
 });
 
 /* ---- Extender (agent only) --------------------------------------------- */
@@ -277,6 +307,10 @@ test('extender with WiFi backhaul: agent, access points and backhaul station', (
 
 	assert.strictEqual(p.config.management_mode, 'Multi-AP-Agent');
 	assert.strictEqual(p.config.backhaul_band, '5GHz');
+	/* the agent credentials are the backhaul's: it looks for it with them */
+	assert.strictEqual(p.config.ssid, 'Home-BH');
+	assert.strictEqual(p.config.key_passphrase, 'backhaul-key');
+	assert.strictEqual(p.config.mode_enabled, 'WPA2-Personal');
 	assert.strictEqual(w.pm_bsta.mode, 'sta');
 	assert.strictEqual(w.pm_bsta.device, 'radio1');
 	assert.strictEqual(w.pm_bsta.ssid, 'Home-BH');

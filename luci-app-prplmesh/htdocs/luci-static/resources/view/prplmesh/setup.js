@@ -64,6 +64,12 @@ function wirelessIfaces(status) {
 	return list;
 }
 
+/* Interface of the network EasyMesh manages on a radio, the same name on the
+ * main router and on the extenders (prplMesh steers between them by name). */
+function managedIfname(dev) {
+	return 'pm-' + dev + '-ap';
+}
+
 function hasBssOption(s, opt) {
 	return L.toArray(s.hostapd_bss_options).some(function(o) { return o.split('=')[0] == opt.split('=')[0]; });
 }
@@ -594,7 +600,11 @@ return view.extend({
 		});
 		setIf('prplmesh', 'config', 'use_explicit_bss_profiles', '1');
 
-		/* prplMesh radios: one per radio with a mesh network */
+		/* prplMesh radios: one per radio with a mesh network. The main mesh
+		 * network of each radio gets its own interface name, pm-<radio>-ap,
+		 * the one extenders use too: the steering list then names the
+		 * networks of every device, and the phy<N>-ap<M> names OpenWrt
+		 * picks are left to the other networks. */
 		var mandatory = [];
 		var byRadio = {};
 		fronthauls.forEach(function(w) { (byRadio[w.device] = byRadio[w.device] || []).push(w); });
@@ -604,15 +614,19 @@ return view.extend({
 		});
 		Object.keys(byRadio).forEach(function(dev) {
 			var list = byRadio[dev], main = list[0];
+			var mainIface = managedIfname(dev);
+			var steer = [ mainIface ];
+			setIf('wireless', main.section, 'ifname', mainIface);
+			list.slice(1).forEach(function(w) {
+				if (w.ifname && steer.indexOf(w.ifname) < 0)
+					steer.push(w.ifname);
+			});
 			var sid = uci.get('prplmesh', dev) ? dev : uci.add('prplmesh', 'wifi-device', dev);
 			setIf('prplmesh', sid, 'wireless_device', dev);
 			setIf('prplmesh', sid, 'wireless_section', main.section);
-			if (main.ifname) {
-				setIf('prplmesh', sid, 'hostap_iface', main.ifname);
-				setIf('prplmesh', sid, 'hostap_iface_steer_vaps',
-					list.map(function(w) { return w.ifname; }).filter(function(i) { return i; }).join(','));
-				mandatory.push(main.ifname);
-			}
+			setIf('prplmesh', sid, 'hostap_iface', mainIface);
+			setIf('prplmesh', sid, 'hostap_iface_steer_vaps', steer.join(','));
+			mandatory.push(mainIface);
 		});
 		if (mandatory.length)
 			setIf('prplmesh', 'config', 'mandatory_interfaces', mandatory.sort().join(','));
@@ -699,6 +713,12 @@ return view.extend({
 			setIf('wireless', sid, 'prplmesh', '1');
 			if (uci.get('wireless', sid, 'disabled') != null)
 				uci.unset('wireless', sid, 'disabled');
+
+			/* The agent looks for the backhaul with these when it has to
+			 * find it by itself (prplMesh calls them the agent credentials). */
+			setIf('prplmesh', 'config', 'ssid', bhSsid);
+			setIf('prplmesh', 'config', 'key_passphrase', bhKey);
+			setIf('prplmesh', 'config', 'mode_enabled', 'WPA2-Personal');
 		}
 
 		/* An access point managed by EasyMesh on each radio: the main router
@@ -712,7 +732,7 @@ return view.extend({
 			var dev = d['.name'];
 			var ap = st.ifaces.filter(function(w) { return w.device == dev && w.mode == 'ap' && w.s.prplmesh == '1'; })[0];
 			var apSid = ap ? ap.section : uci.add('wireless', 'wifi-iface', 'pm_' + dev + '_ap');
-			var apIface = (ap && ap.s.ifname) || ('pm-' + dev + '-ap');
+			var apIface = managedIfname(dev);
 			if (!ap) {
 				uci.set('wireless', apSid, 'device', dev);
 				uci.set('wireless', apSid, 'mode', 'ap');
