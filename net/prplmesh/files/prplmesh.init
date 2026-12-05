@@ -28,6 +28,36 @@ register_process() {
 	procd_close_instance
 }
 
+# The agent may leave a backhaul station disconnected, or (older versions)
+# with its own network instead of the one netifd configured, when it stops.
+# Make the stations use netifd's configuration again: "empty" only when a
+# station was left without any network, "pinned" also when its networks are
+# all pinned to a BSSID (netifd's isn't). A station left disconnected is
+# reconnected either way.
+restore_backhaul_stas() {
+	local when="$1" sta networks
+
+	for sta in $(uci -q show prplmesh | sed -n "s/^prplmesh\.[^.]*\.sta_iface='\(.*\)'$/\1/p"); do
+		ubus -S list "wpa_supplicant.$sta" 2>/dev/null | grep -q . || continue
+		networks="$(wpa_control "$sta" LIST_NETWORKS | sed 1d)"
+		case "$when" in
+		empty) [ -n "$networks" ] ;;
+		pinned) printf '%s\n' "$networks" | grep -q "$(printf '\t')any$(printf '\t')" ;;
+		esac || {
+			logger -t prplmesh "restoring the wpa_supplicant configuration of $sta"
+			wpa_control "$sta" RECONFIGURE >/dev/null
+		}
+		wpa_control "$sta" STATUS | grep -q '^wpa_state=DISCONNECTED$' && {
+			logger -t prplmesh "reconnecting $sta"
+			wpa_control "$sta" RECONNECT >/dev/null
+		}
+	done
+}
+
+wpa_control() {
+	ubus call "wpa_supplicant.$1" control "{\"command\":\"$2\"}" | jsonfilter -e '@.result'
+}
+
 register_log_roller() {
 	local helper="$PRPLMESH_DIR/scripts/prplmesh_utils.sh"
 
@@ -111,9 +141,14 @@ start_service() {
 	fi
 
 	if [ "$need_agent" = 1 ]; then
+		restore_backhaul_stas empty
+
 		# hostapd recreates its control sockets on boot and on wireless
 		# reloads, so wait for them under procd supervision instead of
-		# failing the whole start on a transient race.
+		# failing the whole start on a transient race. Interfaces whose
+		# network or radio is disabled never get one (the controller can
+		# tear a network down), so they are not waited for, and after
+		# two minutes the agent starts with the interfaces there are.
 		# shellcheck disable=SC2016
 		#
 		# The fronthaul processes open wpa_ctrl client sockets in /tmp and,
@@ -126,20 +161,42 @@ start_service() {
 				pid=${pid%%-*}
 				[ -d "/proc/$pid" ] || rm -f "$sock"
 			done
+			iface_disabled() {
+				for s in $(uci -q show wireless | sed -n "s/^wireless\.\([^.]*\)=wifi-iface$/\1/p"); do
+					[ "$(uci -q get "wireless.$s.ifname")" = "$1" ] || continue
+					dev="$(uci -q get "wireless.$s.device")"
+					[ "$(uci -q get "wireless.$s.disabled")" = 1 ] ||
+						[ "$(uci -q get "wireless.$dev.disabled")" = 1 ]
+					return
+				done
+				return 1
+			}
+			waited=0
 			while :; do
-				ok=1
+				missing=
 				IFS=","
 				for interface in $(uci -q get prplmesh.config.mandatory_interfaces); do
 					unset IFS
 					[ -n "$interface" ] || continue
-					[ -S "/var/run/hostapd/$interface" ] || { ok=0; break; }
+					[ -S "/var/run/hostapd/$interface" ] && continue
+					iface_disabled "$interface" && continue
+					missing="$missing $interface"
 				done
 				unset IFS
-				[ "$ok" = 1 ] && break
+				[ -z "$missing" ] && break
+				if [ "$waited" -ge 120 ]; then
+					logger -t prplmesh "starting the agent without$missing"
+					break
+				fi
 				sleep 5
+				waited=$((waited + 5))
 			done
 			exec "$PRPLMESH_DIR/bin/beerocks_agent"'
 	fi
+}
+
+service_stopped() {
+	restore_backhaul_stas pinned
 }
 
 service_triggers() {
