@@ -201,6 +201,11 @@ return view.extend({
 		o.default = '1';
 		o.rmempty = false;
 
+		o = s.taboption('channels', form.Flag, 'follow_controller_24g_channel', _('Extenders on this router\'s 2.4 GHz channel'),
+			_('Asks every extender to put its 2.4 GHz radio on the channel of this router (at 20 MHz, though some keep 40 MHz), also those that pick their own channel (for example a TP-Link extender), and asks again if one moves away. Access points on overlapping channels interfere without sharing the air; on the same channel they take turns.'));
+		o.default = '1';
+		o.rmempty = false;
+
 		o = s.taboption('channels', form.Flag, 'dfs_task_enabled', _('DFS channel handling'));
 		o.default = '1';
 		o.rmempty = false;
