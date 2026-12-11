@@ -12,13 +12,13 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=prplmesh
 PKG_VERSION:=6.2.0
-PKG_RELEASE:=8
+PKG_RELEASE:=9
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=https://github.com/julyworlds/prplMesh.git
-PKG_MIRROR_HASH:=92f2d1e7975e1cb3316995f93bac5b9082bde6add3d5740dc914fd55f34f401d
+PKG_MIRROR_HASH:=e40f95b8bfa894a81e619c28f286a6a3950513f4d9ced9c8abcc8713d6bf19bd
 PKG_SOURCE_DATE:=2026-12-11
-PKG_SOURCE_VERSION:=f58e8314b05a8cd15ebd45989d85d19bb4a4d459
+PKG_SOURCE_VERSION:=bd1888d20dc1e7a3971df4699f4d84197d5f8ff0
 # The commit is part of the archive name so a new fork commit never reuses a
 # cached tarball of an older one.
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION)-$(PKG_SOURCE_VERSION).tar.zst
